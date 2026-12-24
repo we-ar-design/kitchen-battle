@@ -105,10 +105,10 @@ function brief() {
 
 /* 영업 */
 function open(mode) {
-  const learn = mode === 'practice', s = new Shift(run.team, learn ? mode : run.day, learn ? [] : run.ups, learn ? {} : run), foe = run.team === 'black' ? 'white' : 'black';
+  const learn = mode === 'practice', s = new Shift(run.team, learn ? mode : run.day, learn ? [] : run.ups, run), foe = run.team === 'black' ? 'white' : 'black';
   const side = (t, id, me) => `<div class="side ${t}"><span class="face">${chefImg(t)}</span><div><span>${me ? '나' : '상대'}</span><b id="${id}">0원</b></div></div>`;
   show(`<div class="hud">${side(run.team, 'mine', 1)}<div class="time" id="time" aria-label="남은 시간"></div>${side(foe, 'his')}<i class="rope ${foe}"><i id="rope" class="${run.team}"></i></i></div>
-    <div class="hall"><div class="back">${backdrop(learn ? 'store' : run.theme)}</div><button id="pause">멈춤</button><div class="guests">${[0, 1, 2].map(i => `<button class="guest" data-g="${i}"></button>`).join('')}</div></div>
+    <div class="hall"><div class="back">${backdrop(run.theme)}</div><button id="pause">멈춤</button><div class="guests">${[0, 1, 2].map(i => `<button class="guest" data-g="${i}"></button>`).join('')}</div></div>
     <p class="tip" id="tip" role="status"></p>
     <div class="kitchen">
       <div class="plates">${[0, 1, 2].map(i => `<button class="plate" data-p="${i}"></button>`).join('')}<button class="bin" id="bin" aria-label="고른 접시 버리기"><svg viewBox="0 0 60 60" aria-hidden="true"><g ${g3}><path d="M12 18h36l-4 36H16z" fill="#a9bac1"/><path d="M8 12h44v7H8zM24 12V6h12v6" fill="#dfe7ea"/><path d="M24 27l1 19M36 27l-1 19"/></g></svg>버리기</button></div>
@@ -153,7 +153,7 @@ function open(mode) {
     const p = s.plates[s.sel]; if (p) { const g = G.find(g => g.base === p.base && p.tops.every(t => g.tops.includes(t))), k = g?.tops.find(t => !p.tops.includes(t)); if (k) return [`[data-k="${k}"]`, `${josa(TOPS[k].name, '을', '를')} 올려 주세요`]; }
     const dn = s.machines.findIndex(m => m.state === 'done'); if (dn >= 0) return [`[data-m="${dn}"]`, '다 됐어요! 눌러서 접시에 담으세요'];
     const need = G.find(g => !s.machines.some(m => m.base === g.base && m.state !== 'idle')); if (need) { const i = s.machines.findIndex(m => m.base === need.base && m.state === 'idle'); return [`[data-m="${i}"]`, `${josa(BASES[need.base].name, '을', '를')} 주문받았어요. 기계를 누르세요`]; }
-    return ['', learn ? '익는 중이에요. 초록색이 될 때까지 기다리세요' : '만드는 중이에요'];
+    return ['', learn ? '만드는 중이에요. 초록색이 될 때까지 기다리세요' : '만드는 중이에요'];
   }
   function paint() {
     $('#mine').textContent = won(s.sales); $('#his').textContent = won(s.rival);

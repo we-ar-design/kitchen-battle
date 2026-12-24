@@ -45,7 +45,7 @@ const dayOf = (i, theme = 'store', level = 'mid') => {
 // 심사위원의 주문은 이 시간(초)이 지나면 가려집니다.
 const PEEK = 6;
 // 연습: 시간 제한이 없고, 손님이 떠나지 않고, 음식도 타지 않습니다.
-const PRACTICE = { name: '연습', practice: true, sec: 1e9, machines: ['ramen', 'rice', 'ramen', 'rice'], bases: ['ramen'], tops: ['cheese', 'kimchi', 'egg'], max: 1, gap: 1, wait: 30, rival: 0, vip: [] };
+const practiceOf = (theme = 'store', [a, b] = THEMES[theme].bases) => ({ name: '연습', practice: true, sec: 1e9, machines: [a, b, a, b], bases: [a], tops: THEMES[theme].tops.slice(0, 3), max: 1, gap: 1, wait: 30, rival: 0, vip: [] });
 const TEAMS = {
   black: { id: 'black', name: '흑 앞치마', speed: 1.25, keep: .95, price: 1, wait: 1, rules: ['조리가 25% 빨라요', '대신 더 빨리 타요'] },
   white: { id: 'white', name: '백 앞치마', speed: 1, keep: 1.3, price: 1.12, wait: .95, rules: ['음식값을 12% 더 받아요', '대신 시식단이 급해요'] },
@@ -61,7 +61,7 @@ const GUESTS = ['office', 'student', 'rider', 'grandpa', 'runner', 'pajama'];
 
 class Shift {
   constructor(team, dayIndex, ups = [], { theme, level } = {}, rnd = Math.random) {
-    Object.assign(this, { team: TEAMS[team], day: dayIndex === 'practice' ? PRACTICE : dayOf(dayIndex, theme, level), opening: dayIndex === 0, ups, rnd, t: 0, sales: 0, rival: 0, combo: 0, best: 0, served: 0, lost: 0, burnt: 0, next: .3, sel: 0, over: false, id: 0, events: [] });
+    Object.assign(this, { team: TEAMS[team], day: dayIndex === 'practice' ? practiceOf(theme) : dayOf(dayIndex, theme, level), opening: dayIndex === 0, ups, rnd, t: 0, sales: 0, rival: 0, combo: 0, best: 0, served: 0, lost: 0, burnt: 0, next: .3, sel: 0, over: false, id: 0, events: [] });
     this.speed = this.team.speed * (ups.includes('speed') ? 1.15 : 1);
     this.machines = this.day.machines.map(b => ({ base: b, state: 'idle', t: 0, acts: 0 }));
     this.plates = [null, null, null]; this.guests = [null, null, null]; this.vip = this.day.vip.map(v => [...v]);
@@ -72,7 +72,7 @@ class Shift {
   spawn() {
     if (this.day.practice) {
       if (this.id > 1 || this.guests.some(Boolean)) return false;
-      this.guests[1] = { id: this.id++, kind: this.id === 1 ? 'office' : 'student', base: 'ramen', tops: this.id === 1 ? [] : ['kimchi'], wait: 30, left: 30 };
+      this.guests[1] = { id: this.id++, kind: this.id === 1 ? 'office' : 'student', base: this.day.bases[0], tops: this.id === 1 ? [] : [this.day.tops[1]], wait: 30, left: 30 };
       this.emit('enter', { i: 1 }); return true;
     }
     const i = [1, 0, 2].find(k => !this.guests[k]); if (i === undefined) return false;

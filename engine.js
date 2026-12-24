@@ -27,25 +27,26 @@ const THEMES = {
   china: { name: '중화요리', note: '짜장면, 탕수육, 볶음밥', bases: ['jjajang', 'tangsu', 'bokkeum'], tops: ['peas', 'fried', 'shrimp', 'cuke'], show: ['jjajang', ['peas', 'cuke']] },
   sweet: { name: '달콤 디저트', note: '빙수, 와플, 팬케이크', bases: ['bingsu', 'waffle', 'pancake'], tops: ['berry', 'scoop', 'banana', 'stick'], show: ['pancake', ['berry', 'stick']] },
 };
-// rival: 그 라운드 상대의 최종 매출, gap: 손님 간격(초), wait: 기다려 주는 시간(초), max: 토핑 수
+// rival: 넘어야 하는 상대의 기록(목표 금액), gap: 손님 간격(초), wait: 기다려 주는 시간(초), max: 토핑 수
 const DAYS = [
   { name: '1라운드', sec: 70, max: 1, gap: 3.9, wait: 30, rival: 42000, vip: [] },
   { name: '2라운드', sec: 80, max: 2, gap: 3.7, wait: 28, rival: 45000, vip: [[36, 'salt']] },
   { name: '결승', sec: 90, max: 3, gap: 3.4, wait: 26, rival: 52000, vip: [[24, 'salt'], [56, 'rice']] },
 ];
 const LEVELS = {
-  mild: { name: '순한맛', note: '처음이라면', gap: 1.1, wait: 1.2, rival: [.8, .8, .75] },
-  mid: { name: '중간맛', note: '적당히 바쁘게', gap: 1, wait: 1, rival: [1, 1, 1] },
-  hot: { name: '매운맛', note: '손이 빠르다면', gap: .8, wait: .8, rival: [1.7, 1.8, 2.3] },
+  mild: { name: '순한맛', note: '처음이라면', gap: 1.1, wait: 1.2, rival: [.8, .8, .75], star: [1.6, 2.2] },
+  mid: { name: '중간맛', note: '적당히 바쁘게', gap: 1, wait: 1, rival: [1.05, 1.1, 1.25], star: [1.3, 1.7] },
+  hot: { name: '매운맛', note: '손이 빠르다면', gap: .8, wait: .8, rival: [1.7, 1.8, 2.3], star: [1.1, 1.25] },
 };
 const dayOf = (i, theme = 'store', level = 'mid') => {
   const d = DAYS[i], L = LEVELS[level], T = THEMES[theme], [a, b, c] = T.bases;
-  return { ...d, gap: d.gap * L.gap, wait: d.wait * L.wait, rival: Math.round(d.rival * L.rival[i] / 1000) * 1000, machines: i ? [a, b, c, c] : [a, b, a, b], bases: i ? T.bases : [a, b], tops: i ? T.tops : T.tops.slice(0, 3) };
+  const goal = Math.round(d.rival * L.rival[i] / 1000) * 1000;
+  return { ...d, stars: [1, ...L.star].map(x => Math.round(goal * x / 1000) * 1000), gap: d.gap * L.gap, wait: d.wait * L.wait, rival: goal, machines: i ? [a, b, c, c] : [a, b, a, b], bases: i ? T.bases : [a, b], tops: i ? T.tops : T.tops.slice(0, 3) };
 };
 // 심사위원의 주문은 이 시간(초)이 지나면 가려집니다.
 const PEEK = 6;
 // 연습: 시간 제한이 없고, 손님이 떠나지 않고, 음식도 타지 않습니다.
-const practiceOf = (theme = 'store', [a, b] = THEMES[theme].bases) => ({ name: '연습', practice: true, sec: 1e9, machines: [a, b, a, b], bases: [a], tops: THEMES[theme].tops.slice(0, 3), max: 1, gap: 1, wait: 30, rival: 0, vip: [] });
+const practiceOf = (theme = 'store', [a, b] = THEMES[theme].bases) => ({ name: '연습', practice: true, sec: 1e9, machines: [a, b, a, b], bases: [a], tops: THEMES[theme].tops.slice(0, 3), max: 1, gap: 1, wait: 30, rival: 0, stars: [], vip: [] });
 const TEAMS = {
   black: { id: 'black', name: '흑 앞치마', speed: 1.25, keep: .95, price: 1, wait: 1, rules: ['조리가 25% 빨라요', '대신 더 빨리 타요'] },
   white: { id: 'white', name: '백 앞치마', speed: 1, keep: 1.3, price: 1.12, wait: .95, rules: ['음식값을 12% 더 받아요', '대신 시식단이 급해요'] },
@@ -59,9 +60,15 @@ const UPGRADES = {
 const JUDGES = { salt: '소금 박사', rice: '밥심 여사' };
 const GUESTS = ['office', 'student', 'rider', 'grandpa', 'runner', 'pajama'];
 
+// 같은 번호를 넣으면 어느 기기에서든 같은 값이 나옵니다. 도전장을 받은 친구에게 같은 손님을 보내는 데 씁니다.
+const seeded = n => () => { n = (n + 0x6D2B79F5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
 class Shift {
-  constructor(team, dayIndex, ups = [], { theme, level } = {}, rnd = Math.random) {
+  constructor(team, dayIndex, ups = [], { theme, level, seed, duel } = {}, rnd = Math.random) {
     Object.assign(this, { team: TEAMS[team], day: dayIndex === 'practice' ? practiceOf(theme) : dayOf(dayIndex, theme, level), opening: dayIndex === 0, ups, rnd, t: 0, sales: 0, rival: 0, combo: 0, best: 0, served: 0, lost: 0, burnt: 0, next: .3, sel: 0, over: false, id: 0, events: [] });
+    Object.assign(this, { seed, normal: 0, judge: 0 });
+    // 도전장: 친구의 기록보다 100원이라도 더 벌면 이깁니다.
+    if (duel && dayIndex !== 'practice') this.day = { ...this.day, rival: duel.sales, stars: [duel.sales + 100] };
     this.speed = this.team.speed * (ups.includes('speed') ? 1.15 : 1);
     this.machines = this.day.machines.map(b => ({ base: b, state: 'idle', t: 0, acts: 0 }));
     this.plates = [null, null, null]; this.guests = [null, null, null]; this.vip = this.day.vip.map(v => [...v]);
@@ -76,21 +83,23 @@ class Shift {
       this.emit('enter', { i: 1 }); return true;
     }
     const i = [1, 0, 2].find(k => !this.guests[k]); if (i === undefined) return false;
-    const pickOne = a => a[Math.floor(this.rnd() * a.length)];
     const v = this.vip.length && this.t >= this.vip[0][0] ? this.vip.shift()[1] : null;
+    // 손님마다 따로 번호를 줘서, 앞 손님을 늦게 받아도 다음 주문이 달라지지 않습니다.
+    if (this.seed) this.rnd = seeded(this.seed * 64 + (v ? 40 + this.judge++ : 0) + (v ? 0 : this.normal++) * 97);
+    const pickOne = a => a[Math.floor(this.rnd() * a.length)];
     const first = this.opening && this.id < 2;
     const n = first ? this.id : v ? this.day.max : Math.floor(this.rnd() * (this.day.max + 1));
-    const tops = [...this.day.tops].sort(() => this.rnd() - .5).slice(0, n);
+    const pool = [...this.day.tops], tops = []; while (tops.length < n) tops.push(pool.splice(Math.floor(this.rnd() * pool.length), 1)[0]);
+    const base = first ? this.day.bases[0] : pickOne(this.day.bases);
     const wait = this.day.wait * this.team.wait * (this.ups.includes('wait') ? 1.2 : 1) * (v === 'salt' ? .8 : 1);
-    this.guests[i] = { id: this.id++, kind: v || pickOne(GUESTS.filter(k => !this.guests.some(g => g && g.kind === k))), vip: v, show: v ? PEEK : Infinity, base: first ? this.day.bases[0] : pickOne(this.day.bases), tops, wait, left: wait };
+    this.guests[i] = { id: this.id++, kind: v || pickOne(GUESTS.filter(k => !this.guests.some(g => g && g.kind === k))), vip: v, show: v ? PEEK : Infinity, base, tops, wait, left: wait };
     this.emit('enter', { i }); return true;
   }
   tick(dt) {
     if (this.over) return;
     this.t += dt;
     const p = Math.min(1, this.t / this.day.sec);
-    // 상대 매출은 갈수록 가파르게 오릅니다.
-    this.rival = Math.floor(this.day.rival * (p * .8 + p * p * .2) / 100) * 100;
+    this.pace = this.day.rival * p;
     if (this.t < this.day.sec) { this.next -= dt; if (this.next <= 0) this.next = this.spawn() ? this.day.gap * (.8 + this.rnd() * .4) : .6; }
     this.machines.forEach((m, i) => {
       if (m.state === 'idle' || m.state === 'burnt') return;
@@ -132,6 +141,8 @@ class Shift {
   trash() { if (this.plates[this.sel]) { this.plates[this.sel] = null; this.reselect(); this.emit('trash'); } }
   reselect() { const n = this.plates.findIndex(Boolean); this.sel = n < 0 ? 0 : n; }
   same(p, g) { return p && g && p.base === g.base && p.tops.length === g.tops.length && p.tops.every(x => g.tops.includes(x)); }
+  // 목표 금액을 넘으면 별 하나, 더 벌수록 두 개, 세 개
+  get stars() { return this.day.stars.filter(x => this.sales >= x).length; }
   serve(i) {
     const g = this.guests[i]; if (!g) return;
     // 고른 접시가 안 맞아도 다른 접시가 맞으면 그걸 냅니다.
@@ -144,7 +155,7 @@ class Shift {
     const food = BASES[p.base].price + p.tops.reduce((a, k) => a + TOPS[k].price, 0);
     const tip = Math.min(this.combo - 1, 6) * 200 + (p.fresh ? 300 : 0) + (g.left / g.wait > .5 ? 300 : 0) + (this.ups.includes('tip') ? 300 : 0);
     const pay = Math.round((food * this.team.price * (g.vip ? 2 : 1) + tip) / 100) * 100;
-    this.sales += pay; this.served++; this.plates[pi] = null; this.guests[i] = null; this.reselect();
+    const had = this.stars; this.sales += pay; if (this.stars > had) this.emit('star', { n: this.stars }); this.served++; this.plates[pi] = null; this.guests[i] = null; this.reselect();
     if (this.guests.every(x => !x)) this.next = Math.min(this.next, .5);
     this.emit('sold', { i, pay, fresh: p.fresh, combo: this.combo, vip: g.vip });
   }

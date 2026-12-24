@@ -38,6 +38,7 @@ const BGM = {
   stop(t = .6) { this.turn++; if (!this.src) return; if (ac.state === 'suspended') this.gain.disconnect(); this.gain.gain.cancelScheduledValues(ac.currentTime); this.gain.gain.setTargetAtTime(0, ac.currentTime, t / 3 + .01); this.src.stop(ac.currentTime + t + .05); this.src = this.gain = null; },
 };
 const SFX = {
+  goal: () => [659, 784, 988, 1319].forEach((f, i) => tone(f, .18, 'triangle', i * .09, .1)),
   start: () => tone(300, .12, 'sawtooth'), done: () => { tone(1320, .12, 'triangle', 0, .08); tone(1760, .2, 'triangle', .1, .08); },
   burnt: () => tone(110, .4, 'sawtooth'), plate: () => tone(700, .06), top: () => tone(900, .05), flip: () => { tone(420, .06); tone(840, .08, 'square', .06); },
   sold: e => [523, 659, 784].forEach((f, i) => tone(f * (1 + Math.min(e.combo, 8) * .05), .12, 'triangle', i * .06, .08)),
@@ -55,7 +56,7 @@ function home() {
     <div class="mission"><p><b>흑과 백, 어느 편으로 나갈까요?</b>편을 고르면 요리 주제와 난이도를 정해요.</p><small>넷플릭스 및 프로그램 제작사와 관련 없는 팬메이드 게임입니다.</small></div>`, 'home');
   $$('.team').forEach(b => b.onclick = () => { tone(880); menu(b.dataset.t); });
 }
-const start = team => { run = { team, theme: pick.theme, level: pick.level, day: 0, ups: [], purse: 0, total: 0, rival: 0, combo: 0, served: 0 }; get('apron-lesson') ? brief() : lesson(); };
+const start = team => { run = { team, theme: pick.theme, level: pick.level, day: 0, ups: [], purse: 0, total: 0, stars: 0, combo: 0, served: 0 }; get('apron-lesson') ? brief() : lesson(); };
 
 /* 주제와 난이도 고르기 */
 function menu(team) {
@@ -91,23 +92,27 @@ const news = () => {
   return [
     ['시식단의 주문을 보고 기계를 눌러 조리하세요.', `다 되면 바로 눌러 접시에 담으세요. 늦으면 ${run.theme === 'sweet' ? '타거나 녹아요' : '타요'}.`, '토핑을 올리고 시식단을 누르면 끝!'],
     [`${josa(c.name, '이', '가')} 나와요. ${c.how}`, '토핑을 두 개까지 올려야 해요.', '심사위원 소금 박사가 와요. 주문을 6초만 보여주고 가려요. 기억해서 맞히면 음식값이 두 배!'],
-    ['토핑이 세 개까지 올라가요.', '소금 박사와 밥심 여사가 모두 심사하러 와요.', '3라운드 총매출이 더 높은 쪽만 살아남아요.'],
+    ['토핑이 세 개까지 올라가요.', '소금 박사와 밥심 여사가 모두 심사하러 와요.', run.duel ? '친구의 기록보다 많이 벌면 이겨요.' : '마지막 기록까지 넘으면 최종 생존이에요.'],
   ][run.day];
 };
-const foeOf = () => run.team === 'black' ? 'white' : 'black';
+const foeOf = () => run.duel ? run.duel.team : run.team === 'black' ? 'white' : 'black';
+const foeName = () => run.duel ? run.duel.name : TEAMS[foeOf()].name;
+const starRow = n => `<span class="stars" role="img" aria-label="별 ${n}개">${[1, 2, 3].map(i => `<svg viewBox="0 0 24 24" class="${i <= n ? 'on' : ''}"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.1L12 17.9l-6.3 3.5 1.3-7.1-5.2-5 7.1-.9z"/></svg>`).join('')}</span>`;
 function brief() {
-  const d = dayOf(run.day, run.theme, run.level), foe = foeOf(), gap = run.total - run.rival;
-  show(`<div class="versus">${chefImg(run.team)}<b>대</b>${chefImg(foe)}</div><div class="paper"><p class="tag">${THEMES[run.theme].name}, ${LEVELS[run.level].name}</p><h1>${d.name}</h1><ol>${news().map(n => `<li>${n}</li>`).join('')}</ol>
-    <p class="foe">${TEAMS[foe].name}의 이번 목표 <b>${won(d.rival)}</b>${run.day ? `<br>지금까지 내가 <b>${won(Math.abs(gap))} ${gap >= 0 ? '앞서요' : '뒤져요'}</b>` : ''}</p><button class="go" id="go">대결 시작</button>${run.day ? '' : '<button class="sub" id="learn">하는 법 배우기</button>'}</div>`, 'page');
+  const d = dayOf(run.day, run.theme, run.level), foe = foeOf(), D = run.duel;
+  show(`<div class="versus">${chefImg(run.team)}<b>대</b>${chefImg(foe)}</div><div class="paper"><p class="tag">${THEMES[run.theme].name}, ${LEVELS[run.level].name}</p><h1>${D ? '도전장 대결' : d.name}</h1>
+    <div class="goal"><span>${foeName()}의 기록</span><strong>${won(D ? D.sales : d.rival)}</strong><span>${d.sec}초 안에 ${D ? '넘으면 이겨요' : `넘어야 ${run.day < 2 ? '다음 라운드로 가요' : '최종 생존해요'}`}</span></div>
+    <ol>${news().map(n => `<li>${n}</li>`).join('')}</ol><button class="go" id="go">대결 시작</button>${run.day ? '' : '<button class="sub" id="learn">하는 법 배우기</button>'}</div>`, 'page');
   if ($('#learn')) $('#learn').onclick = lesson;
   $('#go').onclick = () => open(); $('#go').focus();
 }
 
 /* 영업 */
 function open(mode) {
-  const learn = mode === 'practice', s = new Shift(run.team, learn ? mode : run.day, learn ? [] : run.ups, run), foe = run.team === 'black' ? 'white' : 'black';
-  const side = (t, id, me) => `<div class="side ${t}"><span class="face">${chefImg(t)}</span><div><span>${me ? '나' : '상대'}</span><b id="${id}">0원</b></div></div>`;
-  show(`<div class="hud">${side(run.team, 'mine', 1)}<div class="time" id="time" aria-label="남은 시간"></div>${side(foe, 'his')}<i class="rope ${foe}"><i id="rope" class="${run.team}"></i></i></div>
+  run.seed = run.duel ? run.duel.seed : 1 + Math.floor(Math.random() * 999999);
+  const learn = mode === 'practice', s = new Shift(run.team, learn ? mode : run.day, learn ? [] : run.ups, run), foe = foeOf(), full = s.day.stars[2] || s.day.stars[0] * 1.25;
+  const side = (t, id, me) => `<div class="side ${t}"><span class="face">${chefImg(t)}</span><div><span>${me ? '내 매출' : run.duel ? run.duel.name + '의 기록' : '넘을 기록'}</span><b id="${id}">0원</b></div></div>`;
+  show(`<div class="hud">${side(run.team, 'mine', 1)}<div class="time" id="time" aria-label="남은 시간"></div>${side(foe, 'his')}<div class="gauge" id="gauge"><i></i>${s.day.stars.slice(0, 2).map(x => `<u style="left:${x / full * 100}%"></u>`).join('')}<b id="left"></b></div></div>
     <div class="hall"><div class="back">${backdrop(run.theme)}</div><button id="pause">멈춤</button><div class="guests">${[0, 1, 2].map(i => `<button class="guest" data-g="${i}"></button>`).join('')}</div></div>
     <p class="tip" id="tip" role="status"></p>
     <div class="kitchen">
@@ -136,7 +141,8 @@ function open(mode) {
     for (const e of s.events.splice(0)) {
       SFX[e.type]?.(e);
       const ge = $(`[data-g="${e.i}"]`), me = $(`[data-m="${e.i}"]`);
-      if (e.type === 'sold') { float(ge, (e.vip ? '합격! ' : '') + '+' + e.pay.toLocaleString('ko-KR'), 'gain'); if (e.vip || e.fresh || e.combo > 1) { msg = `${e.vip ? JUDGES[e.vip] + '도 인정! ' : e.fresh ? '갓 만든 음식! ' : ''}${e.combo > 1 ? e.combo + '연속 성공' : ''}`; msgT = 1.6; } }
+      if (e.type === 'sold') { float(ge, (e.vip ? '합격! ' : '') + '+' + e.pay.toLocaleString('ko-KR'), 'gain'); if ((e.vip || e.fresh || e.combo > 1) && !(msgT > 1.7)) { msg = `${e.vip ? JUDGES[e.vip] + '도 인정! ' : e.fresh ? '갓 만든 음식! ' : ''}${e.combo > 1 ? e.combo + '연속 성공' : ''}`; msgT = 1.6; } }
+      if (e.type === 'star') { SFX.goal(); msg = run.duel ? `${run.duel.name}의 기록을 넘었어요!` : e.n === 1 ? '기록을 넘었어요! 남은 시간에 별을 더 모으세요' : `별 ${e.n}개 달성!`; msgT = 2.6; bump($('#gauge'), 'pop'); }
       if (e.type === 'wrong') { bump(ge, 'shake'); msg = '주문이랑 달라요!'; msgT = 1.6; }
       if (e.type === 'leave') { float(ge, '그냥 갈래요', 'bad'); }
       if (e.type === 'burnt') { bump(me, 'shake'); msg = `${BASES[s.machines[e.i].base].spoil || '타버렸어요'}! 눌러서 치우세요`; msgT = 1.8; }
@@ -156,9 +162,13 @@ function open(mode) {
     return ['', learn ? '만드는 중이에요. 초록색이 될 때까지 기다리세요' : '만드는 중이에요'];
   }
   function paint() {
-    $('#mine').textContent = won(s.sales); $('#his').textContent = won(s.rival);
-    $('#rope').style.transform = `translateX(${(Math.max(.06, Math.min(.94, (s.sales + 4000) / (s.sales + s.rival + 8000))) - 1) * 100}%)`;
-    once('mood', s.rival - s.sales > 6000 ? 2 : 0, v => { $('.side img').src = `img/${run.team}-${v}.webp`; });
+    $('#mine').textContent = won(s.sales); $('#his').textContent = won(s.day.rival);
+    if (!learn) once('sales', s.sales, v => {
+      const S = s.day.stars, n = s.stars, next = S[n];
+      $('#gauge i').style.transform = `scaleX(${Math.min(1, v / full)})`; $('#gauge').className = 'gauge' + (n ? ' hit' : '');
+      $('#left').textContent = run.duel ? (n ? `${won(v - run.duel.sales)} 앞서요` : `이기려면 ${won(next - v)}`) : n === 3 ? '별 세 개 달성!' : n ? `별 ${n + 1}개까지 ${won(next - v)}` : `목표까지 ${won(next - v)}`;
+    });
+    once('mood', s.stars ? 1 : (s.pace || 0) - s.sales > 6000 ? 2 : 0, v => { $('.side img').src = `img/${run.team}-${v}.webp`; });
     const left = Math.max(0, Math.ceil(s.day.sec - s.t));
     once('time', left, v => { $('#time').textContent = learn ? '연습' : v || '끝'; $('#time').classList.toggle('hurry', v <= 10); if (v === 10 && !learn) BGM.rush(); if (v <= 5 && v) tone(660, .04); });
     s.guests.forEach((g, i) => {
@@ -202,27 +212,94 @@ function open(mode) {
 
 /* 마감 */
 function close(s) {
-  const win = s.sales > s.rival, foe = TEAMS[foeOf()];
-  const lines = `<dl><div><dt>내 매출</dt><dd>${won(s.sales)}</dd></div><div><dt>${foe.name}</dt><dd>${won(s.rival)}</dd></div><div><dt>내준 음식</dt><dd>${s.served}그릇</dd></div><div><dt>최고 연속 성공</dt><dd>${s.best}번</dd></div><div><dt>떠난 시식단</dt><dd>${s.lost}명</dd></div><div><dt>태운 음식</dt><dd>${s.burnt}개</dd></div></dl>`;
-  const keep = () => { run.total += s.sales; run.rival += s.rival; run.purse += s.sales; run.combo = Math.max(run.combo, s.best); run.served += s.served; };
-  if (run.day === 2) {
-    keep(); const champ = run.total > run.rival, key = bestKey(run.theme, run.level), rec = run.total > (+get(key) || 0); if (rec) set(key, run.total);
-    show(`<div class="paper end ${champ ? 'win' : ''}"><span class="chef">${chefImg(run.team, champ ? 1 : 2)}</span><p>${THEMES[run.theme].name}, ${LEVELS[run.level].name} 최종 결과</p><h1>${champ ? '최종 생존!' : '탈락'}</h1><p>${champ ? `${foe.name}를 꺾고 살아남았어요.` : `이번에는 ${foe.name}가 살아남았어요.`}</p>
-      <dl><div class="big"><dt>내 총매출</dt><dd>${won(run.total)}</dd></div><div><dt>상대 총매출</dt><dd>${won(run.rival)}</dd></div><div><dt>내준 음식</dt><dd>${run.served}그릇</dd></div><div><dt>최고 연속 성공</dt><dd>${run.combo}번</dd></div></dl>
-      ${rec ? '<p class="rec">최고 매출을 새로 썼어요!</p>' : ''}<button class="go" id="again">같은 대결 다시 하기</button><div class="duo"><button class="sub" id="other">주제·난이도 바꾸기</button><button class="sub" id="swap">편 바꾸기</button></div></div>`, 'page');
-    app.classList.add(champ ? 'won' : 'lost');
-    (champ ? [523, 659, 784, 1047] : [392, 330, 262]).forEach((f, i) => tone(f, .25, 'triangle', i * .14, .08));
-    $('#again').onclick = () => start(run.team); $('#other').onclick = () => menu(run.team); $('#swap').onclick = home; return;
+  if (run.duel) return duelEnd(s);
+  const send = s.sales ? '<button class="sub send" id="send">친구에게 도전장 보내기</button>' : '';
+  const n = s.stars, win = n > 0, foe = TEAMS[foeOf()], short = s.day.rival - s.sales;
+  const again = '<div class="duo"><button class="sub" id="other">주제·난이도 바꾸기</button><button class="sub" id="swap">편 바꾸기</button></div>';
+  const links = () => { sendable(s); $('#other').onclick = () => menu(run.team); $('#swap').onclick = home; };
+  if (win) { run.total += s.sales; run.purse += s.sales; run.stars += n; run.combo = Math.max(run.combo, s.best); run.served += s.served; }
+  if (win && run.day === 2) {
+    const key = bestKey(run.theme, run.level), rec = run.total > (+get(key) || 0); if (rec) set(key, run.total);
+    show(`<div class="paper end win"><span class="chef">${chefImg(run.team, 1)}</span><p>${THEMES[run.theme].name}, ${LEVELS[run.level].name} 최종 결과</p><h1>최종 생존!</h1><p>${foe.name}의 기록을 모두 넘었어요.</p>
+      <dl><div class="big"><dt>내 총매출</dt><dd>${won(run.total)}</dd></div><div><dt>모은 별</dt><dd>9개 중 ${run.stars}개</dd></div><div><dt>내준 음식</dt><dd>${run.served}그릇</dd></div><div><dt>최고 연속 성공</dt><dd>${run.combo}번</dd></div></dl>
+      ${rec ? '<p class="rec">최고 매출을 새로 썼어요!</p>' : ''}<button class="go" id="again">${run.stars < 9 ? '별 아홉 개에 도전하기' : '같은 대결 다시 하기'}</button>${send}${again}</div>`, 'page');
+    app.classList.add('won'); [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', i * .14, .08));
+    $('#again').onclick = () => start(run.team); links(); return;
   }
-  show(`<div class="paper"><span class="chef">${chefImg(run.team, win ? 1 : 2)}</span><p>${DAYS[run.day].name} 결과</p><h1>${win ? '생존!' : '탈락 위기'}</h1>${win ? '' : '<p>아직 끝나지 않았어요. 총매출로 뒤집을 수 있어요.</p>'}${lines}
-    <h2>다음 라운드 준비</h2><p>가진 돈 <b>${won(run.purse + s.sales)}</b></p>
-    <div class="ups">${Object.entries(UPGRADES).filter(([k]) => !run.ups.includes(k)).map(([k, u]) => `<button data-u="${k}" ${run.purse + s.sales < u.cost ? 'disabled' : ''}><strong>${u.name}</strong><span>${u.note}</span><em>${won(u.cost)}</em></button>`).join('')}</div>
-    <button class="go" id="next">안 사고 다음 라운드로</button><div class="duo"><button class="sub" id="retry">이 라운드 다시</button><button class="sub" id="quitrun">그만하고 새로 고르기</button></div></div>`, 'page');
-  let buy = null;
-  $$('[data-u]').forEach(b => { b.setAttribute('aria-pressed', false); b.onclick = () => { buy = buy === b.dataset.u ? null : b.dataset.u; tone(buy ? 1000 : 500); $$('[data-u]').forEach(x => x.setAttribute('aria-pressed', x.dataset.u === buy)); $('#next').textContent = buy ? '사고 다음 라운드로' : '안 사고 다음 라운드로'; }; });
-  $('#next').onclick = () => { keep(); if (buy) { run.ups.push(buy); run.purse -= UPGRADES[buy].cost; } run.day++; brief(); };
-  $('#retry').onclick = brief; $('#quitrun').onclick = () => menu(run.team);
+  const next = s.day.stars[n], can = Object.entries(UPGRADES).filter(([k]) => !run.ups.includes(k)), shop = win || can.some(([, u]) => run.purse >= u.cost);
+  show(`<div class="paper"><span class="chef">${chefImg(run.team, win ? 1 : 2)}</span><p>${DAYS[run.day].name} 결과</p><h1>${win ? '생존!' : '탈락!'}</h1>${win ? starRow(n) : ''}
+    <div class="goal ${win ? 'hit' : ''}"><strong>${won(s.sales)}</strong><span>${win ? `기록보다 ${won(-short)} 더 벌었어요` : short <= 10000 ? `${won(short)}만 더 벌었으면 넘었어요` : `기록까지 ${won(short)} 모자랐어요`}</span></div>
+    <dl><div><dt>${foe.name}의 기록</dt><dd>${won(s.day.rival)}</dd></div>${win && next ? `<div><dt>별 ${n + 1}개 기준</dt><dd>${won(next)}</dd></div>` : ''}<div><dt>최고 연속 성공</dt><dd>${s.best}번</dd></div><div><dt>떠난 시식단, 태운 음식</dt><dd>${s.lost}명, ${s.burnt}개</dd></div></dl>
+    ${shop ? `<h2>${win ? '다음 라운드 준비' : '준비하고 다시 도전'}</h2><p>가진 돈 <b>${won(run.purse)}</b></p><div class="ups">${can.map(([k, u]) => `<button data-u="${k}" ${run.purse < u.cost ? 'disabled' : ''}><strong>${u.name}</strong><span>${u.note}</span><em>${won(u.cost)}</em></button>`).join('')}</div>` : ''}
+    <button class="go" id="next"></button>${send}${win ? '<div class="duo"><button class="sub" id="retry">별 더 모으기</button><button class="sub" id="other">그만하고 새로 고르기</button></div>' : again}</div>`, 'page');
+  let buy = null; const label = () => { $('#next').textContent = (buy ? '사고 ' : '') + (win ? '다음 라운드로' : '다시 도전'); }; label();
+  $$('[data-u]').forEach(b => { b.setAttribute('aria-pressed', false); b.onclick = () => { buy = buy === b.dataset.u ? null : b.dataset.u; tone(buy ? 1000 : 500); $$('[data-u]').forEach(x => x.setAttribute('aria-pressed', x.dataset.u === buy)); label(); }; });
+  $('#next').onclick = () => { if (buy) { run.ups.push(buy); run.purse -= UPGRADES[buy].cost; } if (win) run.day++; brief(); };
+  if (!win) return links();
+  // 별을 더 모으려고 다시 하면 방금 기록은 빼고 새로 합니다.
+  $('#retry').onclick = () => { run.total -= s.sales; run.purse -= s.sales; run.stars -= n; run.served -= s.served; brief(); };
+  $('#other').onclick = () => menu(run.team); sendable(s);
+}
+
+/* 도전장: 한 라운드 기록을 링크에 담아 친구에게 보냅니다. 서버 없이 주소 뒤쪽(#vs=)에만 담깁니다. */
+const HOME_URL = 'https://we-ar-design.github.io/kitchen-battle/';
+const cleanName = t => String(t).replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 8);
+const duelUrl = d => (/^(localhost|127\.0\.0\.1|we-ar-design\.github\.io)$/.test(location.hostname) ? location.origin + location.pathname : HOME_URL) + '#vs=' + [1, d.theme, d.level, d.day, d.seed, d.sales, d.team, d.ups.join('-'), encodeURIComponent(d.name)].join('_');
+function readDuel() {
+  try {
+    const [v, theme, level, day, seed, sales, team, ups, name] = (location.hash.match(/^#vs=(.+)$/) || [])[1].split('_');
+    const d = { theme, level, day: +day, seed: +seed, sales: +sales, team, ups: ups.split('-').filter(k => Object.hasOwn(UPGRADES, k)), name: cleanName(decodeURIComponent(name)) || '친구' };
+    const ok = v === '1' && Object.hasOwn(THEMES, theme) && Object.hasOwn(LEVELS, level) && Object.hasOwn(TEAMS, team) && [0, 1, 2].includes(d.day) && Number.isInteger(d.seed) && d.seed > 0 && d.seed < 1e6 && Number.isInteger(d.sales) && d.sales > 0 && d.sales < 1e6;
+    return ok ? d : null;
+  } catch { return null; }
+}
+const leaveDuel = () => { history.replaceState(null, '', location.pathname + location.search); home(); };
+function invite(d) {
+  show(`<div class="versus solo">${chefImg(d.team)}</div><div class="paper"><p class="tag">도전장이 왔어요</p><h1>${d.name}의 기록을 넘어 보세요</h1>
+    <div class="goal"><span>${THEMES[d.theme].name}, ${LEVELS[d.level].name}, ${DAYS[d.day].name}</span><strong>${won(d.sales)}</strong><span>${DAYS[d.day].sec}초 한 판으로 겨뤄요</span></div>
+    <p>시식단의 주문과 순서가 ${d.name}의 대결과 똑같아요.${d.ups.length ? ` ${d.ups.map(k => UPGRADES[k].name).join(', ')} 효과도 똑같이 받아요.` : ''}</p>
+    <h2>어느 편으로 받을까요?</h2><div class="accept">${['black', 'white'].map(t => `<button class="${t}" data-t="${t}"><span class="face">${chefImg(t)}</span><strong>${t === 'black' ? '흑' : '백'}으로 받기</strong><span>${TEAMS[t].rules[0]}</span></button>`).join('')}</div>
+    <button class="plain" id="skip">도전장 없이 게임하기</button></div>`, 'page');
+  $$('.accept button').forEach(b => b.onclick = () => {
+    tone(980); run = { team: b.dataset.t, theme: d.theme, level: d.level, day: d.day, ups: d.ups, duel: d, purse: 0, total: 0, stars: 0, combo: 0, served: 0 };
+    get('apron-lesson') ? brief() : lesson();
+  });
+  $('#skip').onclick = leaveDuel;
+}
+function duelEnd(s) {
+  const d = run.duel, gap = s.sales - d.sales, win = gap > 0;
+  show(`<div class="paper end ${win ? 'win' : ''}"><span class="chef">${chefImg(run.team, win ? 1 : 2)}</span><p>${THEMES[d.theme].name}, ${LEVELS[d.level].name}, ${DAYS[d.day].name}</p><h1>${win ? '승리!' : gap ? '패배!' : '무승부!'}</h1>
+    <p>${win ? `${d.name}의 기록보다 ${won(gap)} 더 벌었어요.` : gap ? `${won(-gap)} 차이로 졌어요.` : '두 사람의 매출이 똑같아요.'}</p>
+    <dl><div class="big"><dt>내 매출</dt><dd>${won(s.sales)}</dd></div><div><dt>${d.name}의 기록</dt><dd>${won(d.sales)}</dd></div><div><dt>내준 음식</dt><dd>${s.served}그릇</dd></div><div><dt>최고 연속 성공</dt><dd>${s.best}번</dd></div></dl>
+    ${win ? '<button class="go" id="send">내 기록으로 도전장 되돌려 보내기</button>' : '<button class="go" id="again">다시 도전</button>'}<div class="duo">${win ? '<button class="sub" id="again">한 번 더</button>' : s.sales ? '<button class="sub" id="send">도전장 보내기</button>' : ''}<button class="sub" id="free">다른 대결 하기</button></div></div>`, 'page');
+  if (win) { app.classList.add('won'); [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', i * .14, .08)); }
+  $('#again').onclick = brief; $('#free').onclick = leaveDuel; sendable(s);
+}
+function sendable(s) {
+  const b = $('#send'); if (!b) return;
+  // 결과 화면을 떠나기 전에 이 판의 조건을 붙잡아 둡니다.
+  const rec = { theme: run.theme, level: run.level, day: run.day, seed: run.seed, sales: s.sales, team: run.team, ups: [...s.ups] };
+  b.onclick = () => {
+    const touch = navigator.share && matchMedia('(pointer:coarse)').matches, box = document.createElement('dialog');
+    box.className = 'letter'; box.setAttribute('aria-labelledby', 'lt');
+    box.innerHTML = `<form method="dialog"><h2 id="lt">도전장 보내기</h2><div class="goal"><span>${THEMES[rec.theme].name}, ${LEVELS[rec.level].name}, ${DAYS[rec.day].name}</span><strong>${won(rec.sales)}</strong><span>친구도 같은 주문으로 도전해요</span></div>
+      <label for="who">친구에게 보일 이름</label><input id="who" maxlength="8" autocomplete="off" placeholder="8글자까지">
+      <button type="button" class="go" id="copy">${touch ? '도전장 보내기' : '도전장 링크 복사'}</button>${touch ? '<button type="button" class="sub" id="copy2">링크 복사</button>' : ''}<p class="done" id="done" role="status"></p><button class="plain">닫기</button></form>`;
+    app.append(box); box.showModal(); box.onclose = () => { box.remove(); b.focus(); };
+    const who = $('#who', box); who.value = get('apron-name') || '';
+    const make = () => { const name = cleanName(who.value) || '친구'; set('apron-name', cleanName(who.value)); return { url: duelUrl({ ...rec, name }), text: `[주방전쟁] ${name}의 도전장! ${THEMES[rec.theme].name} ${LEVELS[rec.level].name}에서 ${won(rec.sales)}을 벌었어요. 넘을 수 있어요?` }; };
+    const copy = async () => {
+      const m = make();
+      try { await navigator.clipboard.writeText(m.text + '\n' + m.url); $('#done', box).textContent = '복사했어요. 친구와의 채팅방에 붙여넣으세요.'; }
+      catch { $('#done', box).innerHTML = '아래 링크를 길게 눌러 복사하세요.<input class="link" readonly aria-label="도전장 링크">'; const l = $('.link', box); l.value = m.url; l.onfocus = () => l.select(); }
+    };
+    $('#copy', box).onclick = async () => { if (!touch) return copy(); try { await navigator.share(make()); $('#done', box).textContent = '도전장을 보냈어요.'; } catch (e) { if (e.name !== 'AbortError') copy(); } };
+    if (touch) $('#copy2', box).onclick = copy;
+    who.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!e.isComposing) $('#copy', box).click(); } };
+  };
 }
 // 확인용: 주소 끝에 ?practice=1 을 붙이면 열 때마다 연습부터 나옵니다.
 if (/[?&]practice=1/.test(location.search)) set('apron-lesson', '');
-home();
+const enter = () => { const d = readDuel(); d ? invite(d) : home(); };
+onhashchange = () => { if (readDuel()) enter(); };
+enter();

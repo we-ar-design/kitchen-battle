@@ -201,3 +201,15 @@ dl{border-block:2px dashed var(--ink);padding:10px 0}dl div{display:flex;justify
 .hud .side span:not(.face){white-space:nowrap}
 .hud .side{min-width:0}.hud .side>div{min-width:0}.hud .side>div>span{display:block;overflow:hidden;text-overflow:ellipsis;max-width:100%}.hud .side .face{flex:none}
 @media (max-width:360px){.hud .side{gap:4px;padding-inline:5px}.hud .side .face{width:30px;height:30px}.hud .side b{font-size:16px}}
+
+/* 실시간 대결 */
+.wifi{min-height:52px;border:2px solid currentColor;border-radius:12px;font-weight:700;font-size:17px;padding:0 12px}
+.room label{font-weight:700}.room input,.room textarea,.raw{width:100%;min-height:50px;border:2px solid var(--ink);border-radius:10px;padding:12px 14px;font:inherit;font-size:16px;background:#fff;color:var(--ink);resize:none}.room textarea:disabled{background:var(--pale);border-color:var(--steel)}
+#net{font-weight:600;text-align:center}#net:empty{display:none}.raw{margin-top:8px}
+.attacks{list-style:none;padding:0;display:grid;gap:8px}.attacks li{display:flex;gap:12px;align-items:center}.attacks b{flex:none;width:74px;text-align:center;background:var(--gold);border-radius:8px;padding:8px 0;font:400 18px/1.2 var(--disp)}.attacks span{line-height:1.35;font-size:15px}.attacks strong{display:block;font-size:16px}
+#charge{position:absolute;right:max(8px,calc(50vw - 480px));top:50%;translate:0 -50%;font-style:normal;font-weight:700;font-size:14px;line-height:1;background:#fff;color:var(--ink);border-radius:20px;padding:5px 10px;white-space:nowrap}
+.rude .bubble{background:#ffd3c9}.rude .bubble::after{border-top-color:#ffd3c9}
+.machine.off{filter:grayscale(1) brightness(.62);animation:none}
+.kitchen.shake{animation:shake .35s}
+#ready:disabled{opacity:1;background:#55555c}
+@media (max-width:420px){#charge{font-size:12px;padding:5px 8px}.gauge b{font-size:14px;padding:4px 9px}}

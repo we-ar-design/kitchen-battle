@@ -60,15 +60,25 @@ const UPGRADES = {
 const JUDGES = { salt: '소금 박사', rice: '밥심 여사' };
 const GUESTS = ['office', 'student', 'rider', 'grandpa', 'runner', 'pajama'];
 
+// 실시간 대결에서 연속 성공으로 보내는 방해. 8연속까지 쓰면 다시 3연속부터 돌아갑니다.
+const ATTACKS = {
+  lid: { combo: 3, sec: 3, name: '주문 가리기', note: '상대의 주문을 3초 동안 덮어요', got: '주문이 가려졌어요!' },
+  fire: { combo: 5, sec: 4, name: '불 끄기', note: '상대의 기계 하나를 4초 동안 멈춰요', got: '기계 불이 꺼졌어요!' },
+  rude: { combo: 8, sec: 0, name: '진상 손님', note: '상대에게 아주 급한 손님을 보내요', got: '진상 손님이 와요!' },
+};
+const attackAt = n => Object.keys(ATTACKS).find(k => ATTACKS[k].combo === (n - 1) % 8 + 1);
+
 // 같은 번호를 넣으면 어느 기기에서든 같은 값이 나옵니다. 도전장을 받은 친구에게 같은 손님을 보내는 데 씁니다.
 const seeded = n => () => { n = (n + 0x6D2B79F5) | 0; let t = Math.imul(n ^ (n >>> 15), 1 | n); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 class Shift {
-  constructor(team, dayIndex, ups = [], { theme, level, seed, duel } = {}, rnd = Math.random) {
+  constructor(team, dayIndex, ups = [], { theme, level, seed, duel, live } = {}, rnd = Math.random) {
     Object.assign(this, { team: TEAMS[team], day: dayIndex === 'practice' ? practiceOf(theme) : dayOf(dayIndex, theme, level), opening: dayIndex === 0, ups, rnd, t: 0, sales: 0, rival: 0, combo: 0, best: 0, served: 0, lost: 0, burnt: 0, next: .3, sel: 0, over: false, id: 0, events: [] });
     Object.assign(this, { seed, normal: 0, judge: 0 });
     // 도전장: 친구의 기록보다 100원이라도 더 벌면 이깁니다.
     if (duel && dayIndex !== 'practice') this.day = { ...this.day, rival: duel.sales, stars: [duel.sales + 100] };
+    if (live && dayIndex !== 'practice') { this.live = true; this.day = { ...this.day, rival: 0, stars: [] }; }
+    Object.assign(this, { fog: 0, shield: 0, hits: [], rude: 0, rudes: 0, sent: 0 });
     this.speed = this.team.speed * (ups.includes('speed') ? 1.15 : 1);
     this.machines = this.day.machines.map(b => ({ base: b, state: 'idle', t: 0, acts: 0 }));
     this.plates = [null, null, null]; this.guests = [null, null, null]; this.vip = this.day.vip.map(v => [...v]);
@@ -95,13 +105,32 @@ class Shift {
     this.guests[i] = { id: this.id++, kind: v || pickOne(GUESTS.filter(k => !this.guests.some(g => g && g.kind === k))), vip: v, show: v ? PEEK : Infinity, base, tops, wait, left: wait };
     this.emit('enter', { i }); return true;
   }
+  // 방해를 받으면 효과가 끝난 뒤 3초까지는 다음 방해를 미룹니다.
+  hit(k) { if (this.hits.length < 3) this.hits.push(k); }
+  strike(k) {
+    this.shield = ATTACKS[k].sec + 3;
+    if (k === 'lid') this.fog = ATTACKS.lid.sec;
+    if (k === 'rude') this.rude++;
+    if (k === 'fire') { const m = this.machines.find(m => m.state === 'cook') || this.machines.find(m => m.state === 'idle') || this.machines[0]; m.off = ATTACKS.fire.sec; }
+    this.emit('hit', { k });
+  }
+  // 진상 손님은 원래 손님 순서를 건드리지 않고 빈자리에 끼어듭니다.
+  barge() {
+    const i = [1, 0, 2].find(k => !this.guests[k]); if (i === undefined) return;
+    const r = seeded((this.seed || 1) * 64 + 50 + this.rudes++), one = a => a[Math.floor(r() * a.length)], wait = this.day.wait * .5;
+    this.guests[i] = { id: this.id++, kind: one(GUESTS.filter(k => !this.guests.some(g => g && g.kind === k))), rude: true, vip: null, show: Infinity, base: one(this.day.bases), tops: [one(this.day.tops)], wait, left: wait };
+    this.rude--; this.emit('enter', { i });
+  }
   tick(dt) {
     if (this.over) return;
-    this.t += dt;
+    this.t += dt; this.fog = Math.max(0, this.fog - dt); this.shield -= dt;
+    if (this.hits.length && this.shield <= 0 && this.t < this.day.sec) this.strike(this.hits.shift());
+    if (this.rude && this.t < this.day.sec) this.barge();
     const p = Math.min(1, this.t / this.day.sec);
     this.pace = this.day.rival * p;
     if (this.t < this.day.sec) { this.next -= dt; if (this.next <= 0) this.next = this.spawn() ? this.day.gap * (.8 + this.rnd() * .4) : .6; }
     this.machines.forEach((m, i) => {
+      if (m.off > 0) { m.off = Math.max(0, m.off - dt); return; }
       if (m.state === 'idle' || m.state === 'burnt') return;
       const c = this.cookTime(m);
       // 뒤집거나 저어야 하는 음식은 누를 때까지 멈춰 있다가, 5초를 넘기면 탑니다.
@@ -121,6 +150,7 @@ class Shift {
   needFlip(m) { const at = BASES[m.base].at; return m.state === 'cook' && !!at && m.acts < at.length && m.t >= this.cookTime(m) * at[m.acts]; }
   machine(i) {
     const m = this.machines[i];
+    if (m.off > 0) return this.emit('no', { text: '불이 꺼졌어요. 잠깐 기다리세요' });
     if (m.state === 'idle') { Object.assign(m, { state: 'cook', t: 0, acts: 0, hold: 0 }); return this.emit('start', { i }); }
     if (m.state === 'burnt') { m.state = 'idle'; return this.emit('clean', { i }); }
     if (this.needFlip(m)) { m.acts++; m.hold = 0; return this.emit('flip', { i }); }

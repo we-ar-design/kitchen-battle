@@ -38,6 +38,7 @@ const BGM = {
   stop(t = .6) { this.turn++; if (!this.src) return; if (ac.state === 'suspended') this.gain.disconnect(); this.gain.gain.cancelScheduledValues(ac.currentTime); this.gain.gain.setTargetAtTime(0, ac.currentTime, t / 3 + .01); this.src.stop(ac.currentTime + t + .05); this.src = this.gain = null; },
 };
 const SFX = {
+  hit: () => { tone(220, .18, 'sawtooth', 0, .08); tone(147, .32, 'sawtooth', .14, .08); },
   goal: () => [659, 784, 988, 1319].forEach((f, i) => tone(f, .18, 'triangle', i * .09, .1)),
   start: () => tone(300, .12, 'sawtooth'), done: () => { tone(1320, .12, 'triangle', 0, .08); tone(1760, .2, 'triangle', .1, .08); },
   burnt: () => tone(110, .4, 'sawtooth'), plate: () => tone(700, .06), top: () => tone(900, .05), flip: () => { tone(420, .06); tone(840, .08, 'square', .06); },
@@ -51,6 +52,7 @@ const pick = { theme: 'store', level: 'mild' };
 const bestKey = (t, l) => `best-${t}-${l}`;
 const FLAME = '<svg viewBox="0 0 24 28"><path d="M12 1c2 6 9 9 9 17 0 6-4 9-9 9s-9-3-9-9c0-4 2-6 4-9 1 2 2 3 3 3 2-3 2-7 2-11z" fill="currentColor"/></svg>';
 function home() {
+  Live.leave();
   show(`<h1 class="logo" aria-label="주방전쟁"><span>주방</span><span>전쟁</span></h1>
     <div class="teams">${['black', 'white'].map(t => `<button class="team ${t}" data-t="${t}"><span class="chef">${chefImg(t)}</span><span class="info"><strong>${TEAMS[t].name}</strong>${TEAMS[t].rules.map(r => `<span>${r}</span>`).join('')}<b>${t === 'black' ? '흑' : '백'}으로 출전</b></span></button>`).join('')}</div>
     <div class="mission"><p><b>흑과 백, 어느 편으로 나갈까요?</b>편을 고르면 요리 주제와 난이도를 정해요.</p><small>넷플릭스 및 프로그램 제작사와 관련 없는 팬메이드 게임입니다.</small></div>`, 'home');
@@ -60,10 +62,11 @@ const start = team => { run = { team, theme: pick.theme, level: pick.level, day:
 
 /* 주제와 난이도 고르기 */
 function menu(team) {
+  Live.leave();
   show(`<div class="setup ${team}"><header><span class="face">${chefImg(team)}</span><h1>${TEAMS[team].name}</h1><button class="back-btn" id="back">편 바꾸기</button></header>
     <section><h2 id="q1">무엇으로 겨룰까요?</h2><div class="themes" role="group" aria-labelledby="q1">${Object.entries(THEMES).map(([k, T]) => `<button data-theme="${k}"><span class="pic">${dish(...T.show)}</span><span class="txt"><strong>${T.name}</strong><span>${T.note}</span></span></button>`).join('')}</div></section>
     <section><h2 id="q2">얼마나 맵게 할까요?</h2><div class="levels" role="group" aria-labelledby="q2">${Object.entries(LEVELS).map(([k, L], i) => `<button data-level="${k}"><i aria-hidden="true">${FLAME.repeat(i + 1)}</i><strong>${L.name}</strong><span>${L.note}</span></button>`).join('')}</div></section>
-    <p class="record" id="record" role="status"></p><button class="go" id="go"></button></div>`, 'choose on-' + team);
+    <p class="record" id="record" role="status"></p><button class="go" id="go"></button>${liveOk() ? '<button class="wifi" id="room">같은 와이파이 친구와 실시간 대결</button>' : ''}</div>`, 'choose on-' + team);
   const mark = () => {
     $$('[data-theme]').forEach(b => b.setAttribute('aria-pressed', b.dataset.theme === pick.theme));
     $$('[data-level]').forEach(b => b.setAttribute('aria-pressed', b.dataset.level === pick.level));
@@ -73,7 +76,7 @@ function menu(team) {
   };
   $$('[data-theme]').forEach(b => b.onclick = () => { pick.theme = b.dataset.theme; tone(880); mark(); });
   $$('[data-level]').forEach(b => b.onclick = () => { pick.level = b.dataset.level; tone({ mild: 700, mid: 560, hot: 420 }[pick.level]); mark(); });
-  $('#back').onclick = home; $('#go').onclick = () => { tone(980); start(team); }; mark();
+  $('#back').onclick = home; if ($('#room')) $('#room').onclick = () => { tone(980); room(team); }; $('#go').onclick = () => { tone(980); start(team); }; mark();
 }
 
 /* 연습 */
@@ -81,7 +84,7 @@ function lesson() { open('practice'); }
 function lessonDone() {
   set('apron-lesson', 1);
   show(`<div class="paper"><p>연습 끝</p><h1>이게 전부예요!</h1><ol><li>기계 누르기</li><li>초록색이 되면 꺼내기</li><li>주문한 토핑 올리기</li><li>시식단 누르기</li></ol><p>진짜 대결에서는 시식단이 여러 명 와요. 너무 늦으면 그냥 가버리고, 다 된 음식을 안 꺼내면 타요.</p><button class="go" id="go">대결하러 가기</button><button class="sub" id="more">연습 한 번 더</button></div>`, 'page');
-  $('#go').onclick = brief; $('#more').onclick = lesson;
+  $('#go').onclick = run.live ? lobby : brief; if (run.live) $('#go').textContent = '대기실로 돌아가기'; $('#more').onclick = lesson;
 }
 
 /* 영업 전 안내 */
@@ -96,7 +99,7 @@ const news = () => {
   ][run.day];
 };
 const foeOf = () => run.duel ? run.duel.team : run.team === 'black' ? 'white' : 'black';
-const foeName = () => run.duel ? run.duel.name : TEAMS[foeOf()].name;
+const foeName = () => run.live ? run.live.name : run.duel ? run.duel.name : TEAMS[foeOf()].name;
 const starRow = n => `<span class="stars" role="img" aria-label="별 ${n}개">${[1, 2, 3].map(i => `<svg viewBox="0 0 24 24" class="${i <= n ? 'on' : ''}"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.1L12 17.9l-6.3 3.5 1.3-7.1-5.2-5 7.1-.9z"/></svg>`).join('')}</span>`;
 function brief() {
   const d = dayOf(run.day, run.theme, run.level), foe = foeOf(), D = run.duel;
@@ -109,10 +112,10 @@ function brief() {
 
 /* 영업 */
 function open(mode) {
-  run.seed = run.duel ? run.duel.seed : 1 + Math.floor(Math.random() * 999999);
-  const learn = mode === 'practice', s = new Shift(run.team, learn ? mode : run.day, learn ? [] : run.ups, run), foe = foeOf(), full = s.day.stars[2] || s.day.stars[0] * 1.25;
-  const side = (t, id, me) => `<div class="side ${t}"><span class="face">${chefImg(t)}</span><div><span>${me ? '내 매출' : run.duel ? run.duel.name + '의 기록' : '넘을 기록'}</span><b id="${id}">0원</b></div></div>`;
-  show(`<div class="hud">${side(run.team, 'mine', 1)}<div class="time" id="time" aria-label="남은 시간"></div>${side(foe, 'his')}<div class="gauge" id="gauge"><i></i>${s.day.stars.slice(0, 2).map(x => `<u style="left:${x / full * 100}%"></u>`).join('')}<b id="left"></b></div></div>
+  run.seed = run.live ? run.live.seed || 1 : run.duel ? run.duel.seed : 1 + Math.floor(Math.random() * 999999);
+  const learn = mode === 'practice', s = new Shift(run.team, learn ? mode : run.day, learn ? [] : run.ups, run), foe = foeOf(), full = s.day.stars[2] || s.day.stars[0] * 1.25, live = s.live && run.live;
+  const side = (t, id, me) => `<div class="side ${t}"><span class="face">${chefImg(t)}</span><div><span>${me ? '내 매출' : run.live ? run.live.name + '의 매출' : run.duel ? run.duel.name + '의 기록' : '넘을 기록'}</span><b id="${id}">0원</b></div></div>`;
+  show(`<div class="hud">${side(run.team, 'mine', 1)}<div class="time" id="time" aria-label="남은 시간"></div>${side(foe, 'his')}<div class="gauge" id="gauge"><i></i>${s.day.stars.slice(0, 2).map(x => `<u style="left:${x / full * 100}%"></u>`).join('')}<b id="left"></b>${live ? '<em id="charge"></em>' : ''}</div></div>
     <div class="hall"><div class="back">${backdrop(run.theme)}</div><button id="pause">멈춤</button><div class="guests">${[0, 1, 2].map(i => `<button class="guest" data-g="${i}"></button>`).join('')}</div></div>
     <p class="tip" id="tip" role="status"></p>
     <div class="kitchen">
@@ -133,7 +136,12 @@ function open(mode) {
   $('#pause').onclick = () => learn ? lessonDone() : hold(true); $('#resume').onclick = () => hold(false); $('#quit').onclick = home;
   $('#mute').onclick = e => { muted = !muted; e.target.textContent = muted ? '소리 켜기' : '소리 끄기'; BGM.level(); };
   $('#bgm').onclick = e => { BGM.on = !BGM.on; set('apron-music', BGM.on ? 1 : 0); e.target.textContent = BGM.on ? '음악 끄기' : '음악 켜기'; BGM.level(); };
-  document.onvisibilitychange = () => { if (document.hidden && shift === s) hold(true); };
+  if (live) {
+    // 실시간 대결은 혼자 멈출 수 없어서, 메뉴를 열어도 영업은 계속됩니다.
+    $('#pause').textContent = '메뉴'; $('#veil h2').textContent = '영업은 계속되고 있어요'; $('#resume').textContent = '돌아가기'; $('#quit').textContent = '대결 포기하기';
+    $('#pause').onclick = () => { $('#veil').hidden = false; $('#resume').focus(); }; $('#resume').onclick = () => { $('#veil').hidden = true; };
+  }
+  document.onvisibilitychange = () => { if (live) return; if (document.hidden && shift === s) hold(true); };
 
   const float = (el, text, cls = '') => { const r = el.getBoundingClientRect(), f = document.createElement('b'); f.className = 'float ' + cls; f.textContent = text; f.style.left = r.left + r.width / 2 + 'px'; f.style.top = r.top + r.height * .35 + 'px'; app.append(f); setTimeout(() => f.remove(), 900); };
   const bump = (el, c) => { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); };
@@ -142,6 +150,11 @@ function open(mode) {
       SFX[e.type]?.(e);
       const ge = $(`[data-g="${e.i}"]`), me = $(`[data-m="${e.i}"]`);
       if (e.type === 'sold') { float(ge, (e.vip ? '합격! ' : '') + '+' + e.pay.toLocaleString('ko-KR'), 'gain'); if ((e.vip || e.fresh || e.combo > 1) && !(msgT > 1.7)) { msg = `${e.vip ? JUDGES[e.vip] + '도 인정! ' : e.fresh ? '갓 만든 음식! ' : ''}${e.combo > 1 ? e.combo + '연속 성공' : ''}`; msgT = 1.6; } }
+      if (live && e.type === 'sold') {
+        Live.send({ t: 'sales', v: s.sales }); const k = attackAt(e.combo);
+        if (k) { Live.send({ t: 'hit', k }); s.sent++; SFX.goal(); msg = `방해 성공! ${ATTACKS[k].name}`; msgT = 2.2; bump($('#gauge'), 'pop'); }
+      }
+      if (e.type === 'hit') { msg = `방해! ${ATTACKS[e.k].got}`; msgT = 2.6; bump($('.kitchen'), 'shake'); }
       if (e.type === 'star') { SFX.goal(); msg = run.duel ? `${run.duel.name}의 기록을 넘었어요!` : e.n === 1 ? '기록을 넘었어요! 남은 시간에 별을 더 모으세요' : `별 ${e.n}개 달성!`; msgT = 2.6; bump($('#gauge'), 'pop'); }
       if (e.type === 'wrong') { bump(ge, 'shake'); msg = '주문이랑 달라요!'; msgT = 1.6; }
       if (e.type === 'leave') { float(ge, '그냥 갈래요', 'bad'); }
@@ -162,23 +175,29 @@ function open(mode) {
     return ['', learn ? '만드는 중이에요. 초록색이 될 때까지 기다리세요' : '만드는 중이에요'];
   }
   function paint() {
-    $('#mine').textContent = won(s.sales); $('#his').textContent = won(s.day.rival);
-    if (!learn) once('sales', s.sales, v => {
+    $('#mine').textContent = won(s.sales); $('#his').textContent = won(live ? live.sales : s.day.rival);
+    if (live) once('race', [s.sales, live.sales, s.combo, live.left].join(), () => {
+      const gap = s.sales - live.sales; let n = s.combo + 1; while (!attackAt(n)) n++;
+      $('#gauge i').style.transform = `scaleX(${(s.sales + 4000) / (s.sales + live.sales + 8000)})`; $('#gauge').classList.toggle('hit', gap > 0);
+      $('#left').textContent = live.left ? `${josa(live.name, '이', '가')} 나갔어요` : gap ? `${won(Math.abs(gap))} ${gap > 0 ? '앞서요' : '뒤져요'}` : '동점이에요';
+      $('#charge').textContent = `${n - s.combo}번 더 성공하면 ${ATTACKS[attackAt(n)].name}`;
+    });
+    else if (!learn) once('sales', s.sales, v => {
       const S = s.day.stars, n = s.stars, next = S[n];
       $('#gauge i').style.transform = `scaleX(${Math.min(1, v / full)})`; $('#gauge').className = 'gauge' + (n ? ' hit' : '');
       $('#left').textContent = run.duel ? (n ? `${won(v - run.duel.sales)} 앞서요` : `이기려면 ${won(next - v)}`) : n === 3 ? '별 세 개 달성!' : n ? `별 ${n + 1}개까지 ${won(next - v)}` : `목표까지 ${won(next - v)}`;
     });
-    once('mood', s.stars ? 1 : (s.pace || 0) - s.sales > 6000 ? 2 : 0, v => { $('.side img').src = `img/${run.team}-${v}.webp`; });
+    once('mood', live ? (s.sales > live.sales ? 1 : live.sales - s.sales > 6000 ? 2 : 0) : s.stars ? 1 : (s.pace || 0) - s.sales > 6000 ? 2 : 0, v => { $('.side img').src = `img/${run.team}-${v}.webp`; });
     const left = Math.max(0, Math.ceil(s.day.sec - s.t));
     once('time', left, v => { $('#time').textContent = learn ? '연습' : v || '끝'; $('#time').classList.toggle('hurry', v <= 10); if (v === 10 && !learn) BGM.rush(); if (v <= 5 && v) tone(660, .04); });
     s.guests.forEach((g, i) => {
-      const el = $(`[data-g="${i}"]`), r = g ? g.left / g.wait : 0, mood = r > .55 ? 0 : r > .28 ? 1 : 2;
-      const hid = g && g.show <= 0;
+      const el = $(`[data-g="${i}"]`), r = g ? g.left / g.wait : 0, mood = r > .55 && !g?.rude ? 0 : r > .28 ? 1 : 2;
+      const hid = g && (g.show <= 0 || s.fog > 0);
       once('g' + i, g ? g.id + '/' + mood + hid : '', () => {
         const fresh = g && memo['who' + i] !== g.id; memo['who' + i] = g?.id;
-        el.disabled = !g; el.className = 'guest' + (fresh ? ' in' : '') + (g?.vip ? ' vip' : '') + (g && mood === 2 ? ' mad' : '');
-        el.setAttribute('aria-label', hid ? '심사위원 주문, 가려짐' : g ? `주문: ${BASES[g.base].name}${g.tops.map(t => ', ' + TOPS[t].name).join('')}` : '빈자리');
-        el.innerHTML = g ? `<span class="bubble">${g.vip ? `<strong>심사위원 ${JUDGES[g.vip]}</strong>` : ''}<span class="want">${hid ? LID : dish(g.base, g.tops)}</span><span class="chips">${hid ? '<em>뭐였더라?</em>' : `<em>${BASES[g.base].name}</em>${g.tops.map(t => topIcon(t)).join('')}`}</span></span><span class="who">${guestArt(g, mood)}</span><span class="pat"><i></i></span>` : '';
+        el.disabled = !g; el.className = 'guest' + (fresh ? ' in' : '') + (g?.vip ? ' vip' : '') + (g?.rude ? ' rude' : '') + (g && mood === 2 ? ' mad' : '');
+        el.setAttribute('aria-label', hid ? '가려진 주문' : g ? `주문: ${BASES[g.base].name}${g.tops.map(t => ', ' + TOPS[t].name).join('')}` : '빈자리');
+        el.innerHTML = g ? `<span class="bubble">${g.vip ? `<strong>심사위원 ${JUDGES[g.vip]}</strong>` : g.rude ? '<strong>진상 손님</strong>' : ''}<span class="want">${hid ? LID : dish(g.base, g.tops)}</span><span class="chips">${hid ? '<em>뭐였더라?</em>' : `<em>${BASES[g.base].name}</em>${g.tops.map(t => topIcon(t)).join('')}`}</span></span><span class="who">${guestArt(g, mood)}</span><span class="pat"><i></i></span>` : '';
       });
       if (g) { const b = $('.pat i', el); b.style.transform = `scaleX(${Math.max(0, r)})`; b.style.background = ['#3fa564', '#f0a020', '#d63a22'][mood]; }
     });
@@ -188,9 +207,9 @@ function open(mode) {
     }));
     s.machines.forEach((m, i) => {
       const el = $(`[data-m="${i}"]`), flip = s.needFlip(m), c = s.cookTime(m);
-      once('m' + i, m.state + m.acts + flip, () => {
-        el.className = `machine ${m.state}${flip ? ' flip' : ''}`; $('.art', el).innerHTML = machineArt(m);
-        $('.nm', el).textContent = flip ? BASES[m.base].act : m.state === 'done' ? '꺼내기!' : m.state === 'burnt' ? '치우기' : BASES[m.base].name;
+      once('m' + i, m.state + m.acts + flip + (m.off > 0), () => {
+        el.className = `machine ${m.state}${flip ? ' flip' : ''}${m.off > 0 ? ' off' : ''}`; $('.art', el).innerHTML = machineArt(m);
+        $('.nm', el).textContent = m.off > 0 ? '불 꺼짐' : flip ? BASES[m.base].act : m.state === 'done' ? '꺼내기!' : m.state === 'burnt' ? '치우기' : BASES[m.base].name;
       });
       const v = m.state === 'cook' ? m.t / c : m.state === 'done' ? 1 - (m.t - c) / s.keepTime(m) : 0;
       $('.ring i', el).style.transform = `scaleX(${Math.max(0, Math.min(1, v))})`;
@@ -203,8 +222,9 @@ function open(mode) {
   }
   let last = performance.now();
   const loop = now => {
-    const dt = Math.min((now - last) / 1000, .1); last = now;
-    if (!paused) { s.tick(dt); msgT -= dt; flush(); paint(); }
+    let gone = Math.min((now - last) / 1000, live ? 120 : .1); const dt = gone; last = now;
+    // 실시간 대결은 다른 앱에 다녀온 시간까지 그대로 흘려보냅니다.
+    if (!paused) { do { s.tick(Math.min(gone, .1)); gone -= .1; } while (gone > 0); msgT -= dt; flush(); paint(); }
     if (shift === s) raf = requestAnimationFrame(loop);
   };
   paint(); raf = requestAnimationFrame(loop);
@@ -212,6 +232,7 @@ function open(mode) {
 
 /* 마감 */
 function close(s) {
+  if (s.live && run.live) return liveEnd(s);
   if (run.duel) return duelEnd(s);
   const send = s.sales ? '<button class="sub send" id="send">친구에게 도전장 보내기</button>' : '';
   const n = s.stars, win = n > 0, foe = TEAMS[foeOf()], short = s.day.rival - s.sales;
@@ -244,7 +265,8 @@ function close(s) {
 /* 도전장: 한 라운드 기록을 링크에 담아 친구에게 보냅니다. 서버 없이 주소 뒤쪽(#vs=)에만 담깁니다. */
 const HOME_URL = 'https://we-ar-design.github.io/kitchen-battle/';
 const cleanName = t => String(t).replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 8);
-const duelUrl = d => (/^(localhost|127\.0\.0\.1|we-ar-design\.github\.io)$/.test(location.hostname) ? location.origin + location.pathname : HOME_URL) + '#vs=' + [1, d.theme, d.level, d.day, d.seed, d.sales, d.team, d.ups.join('-'), encodeURIComponent(d.name)].join('_');
+const duelBase = () => /^(localhost|127\.0\.0\.1|we-ar-design\.github\.io)$/.test(location.hostname) ? location.origin + location.pathname : HOME_URL;
+const duelUrl = d => duelBase() + '#vs=' + [1, d.theme, d.level, d.day, d.seed, d.sales, d.team, d.ups.join('-'), encodeURIComponent(d.name)].join('_');
 function readDuel() {
   try {
     const [v, theme, level, day, seed, sales, team, ups, name] = (location.hash.match(/^#vs=(.+)$/) || [])[1].split('_');
@@ -300,6 +322,6 @@ function sendable(s) {
 }
 // 확인용: 주소 끝에 ?practice=1 을 붙이면 열 때마다 연습부터 나옵니다.
 if (/[?&]practice=1/.test(location.search)) set('apron-lesson', '');
-const enter = () => { const d = readDuel(); d ? invite(d) : home(); };
-onhashchange = () => { if (readDuel()) enter(); };
+const enter = () => { const d = readDuel(), r = readRoom(); Live.leave(); r ? joinPage(r) : d ? invite(d) : home(); };
+onhashchange = () => { if (readDuel() || readRoom()) enter(); };
 enter();

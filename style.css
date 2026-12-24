@@ -226,3 +226,5 @@ dl{border-block:2px dashed var(--ink);padding:10px 0}dl div{display:flex;justify
 @media (max-height:559px) and (orientation:landscape){.ranks{padding-block:2px}.ranks li{padding-block:1px;font-size:12px}}
 /* 셋 이상이면 순위 줄이 매출 막대를 대신합니다. */
 .ranks+.gauge{height:0;border:0;overflow:visible;z-index:3}.ranks+.gauge i,.ranks+.gauge b{display:none}.ranks+.gauge #charge{top:10px;right:auto;left:max(8px,calc(50vw - 480px));translate:none}
+/* 세로로 긴 휴대폰에서 주소창 때문에 높이가 줄었을 때 말풍선 자리를 확보합니다. */
+@media (min-height:741px) and (max-height:850px) and (max-width:480px){.guests{padding-top:12px}.want,.vip .bubble .want{height:clamp(54px,10.5dvh,88px)}.who{height:clamp(66px,17dvh,144px)}}

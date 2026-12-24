@@ -116,7 +116,7 @@ function open(mode) {
       <div class="machines">${s.machines.map((m, i) => `<button class="machine" data-m="${i}"><span class="art"></span><span class="ring"><i></i></span><span class="nm">${BASES[m.base].name}</span></button>`).join('')}</div>
     </div>
     <div class="veil" id="veil" hidden><h2>잠깐 쉬는 중</h2><button class="go" id="resume">계속하기</button><button class="sub" id="mute">${muted ? '소리 켜기' : '소리 끄기'}</button><button class="sub" id="bgm">${BGM.on ? '음악 끄기' : '음악 켜기'}</button><button class="sub" id="quit">그만하기</button></div>`, 'shop on-' + run.team + (learn ? ' learn' : ''));
-  if (learn) $('#pause').textContent = '건너뛰기';
+  if (learn) { $('#pause').textContent = '연습 건너뛰기'; $('.side~.side').append($('#pause')); }
   shift = s; paused = false; BGM.play(); const memo = {}; let msg = '', msgT = 0;
   const once = (k, v, f) => { if (memo[k] !== v) { memo[k] = v; f(v); } };
   const press = (f, el) => { if (learn && !el.classList.contains('point')) { SFX.no(); return; } if (!paused && !s.over) { f(); flush(); paint(); } };

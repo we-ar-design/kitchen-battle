@@ -160,3 +160,9 @@ dl{border-block:2px dashed var(--ink);padding:10px 0}dl div{display:flex;justify
 .record{text-align:center;font-size:15px;margin-bottom:-8px}.setup .go{background:var(--fire);color:#fff;font-size:20px;min-height:58px}
 @media (max-width:760px){.themes{grid-template-columns:1fr 1fr;gap:10px}.themes button{padding:9px 4px 8px;gap:4px}.pic{height:clamp(62px,11vh,104px)}.txt span{font-size:13px}.setup .go{font-size:18px}}
 @media (max-height:559px) and (orientation:landscape){.choose{padding:10px 16px}.setup{gap:10px}.pic{height:64px}.setup .face{width:44px;height:44px}}
+
+/* 연습 건너뛰기: 연습에서는 비어 있는 상대 매출 자리에 둡니다. */
+.learn .side~.side>*{display:none}
+.learn .side #pause{display:block;visibility:visible;position:static;padding:0 14px;border:2px solid currentColor;border-radius:10px;background:none;color:inherit;white-space:nowrap}
+@media (max-width:360px){.learn .side #pause{padding:0 7px;font-size:14px}}
+@media (max-height:559px) and (orientation:landscape){.learn .side #pause{min-height:40px}}

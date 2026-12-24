@@ -166,3 +166,7 @@ dl{border-block:2px dashed var(--ink);padding:10px 0}dl div{display:flex;justify
 .learn .side #pause{display:block;visibility:visible;position:static;padding:0 14px;border:2px solid currentColor;border-radius:10px;background:none;color:inherit;white-space:nowrap}
 @media (max-width:360px){.learn .side #pause{padding:0 7px;font-size:14px}}
 @media (max-height:559px) and (orientation:landscape){.learn .side #pause{min-height:40px}}
+
+/* 결과 화면: 나란히 놓는 보조 버튼 */
+.duo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.duo .sub{width:100%;padding-inline:4px;word-break:keep-all}
+@media (max-width:760px){.duo .sub{font-size:clamp(13px,4vw,16px);letter-spacing:-.02em;padding-inline:2px;white-space:nowrap}}

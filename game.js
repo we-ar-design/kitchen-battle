@@ -209,19 +209,19 @@ function close(s) {
     keep(); const champ = run.total > run.rival, key = bestKey(run.theme, run.level), rec = run.total > (+get(key) || 0); if (rec) set(key, run.total);
     show(`<div class="paper end ${champ ? 'win' : ''}"><span class="chef">${chefImg(run.team, champ ? 1 : 2)}</span><p>${THEMES[run.theme].name}, ${LEVELS[run.level].name} 최종 결과</p><h1>${champ ? '최종 생존!' : '탈락'}</h1><p>${champ ? `${foe.name}를 꺾고 살아남았어요.` : `이번에는 ${foe.name}가 살아남았어요.`}</p>
       <dl><div class="big"><dt>내 총매출</dt><dd>${won(run.total)}</dd></div><div><dt>상대 총매출</dt><dd>${won(run.rival)}</dd></div><div><dt>내준 음식</dt><dd>${run.served}그릇</dd></div><div><dt>최고 연속 성공</dt><dd>${run.combo}번</dd></div></dl>
-      ${rec ? '<p class="rec">최고 매출을 새로 썼어요!</p>' : ''}<button class="go" id="again">다시 도전</button><button class="sub" id="other">다른 주제 고르기</button></div>`, 'page');
+      ${rec ? '<p class="rec">최고 매출을 새로 썼어요!</p>' : ''}<button class="go" id="again">같은 대결 다시 하기</button><div class="duo"><button class="sub" id="other">주제·난이도 바꾸기</button><button class="sub" id="swap">편 바꾸기</button></div></div>`, 'page');
     app.classList.add(champ ? 'won' : 'lost');
     (champ ? [523, 659, 784, 1047] : [392, 330, 262]).forEach((f, i) => tone(f, .25, 'triangle', i * .14, .08));
-    $('#again').onclick = () => start(run.team); $('#other').onclick = () => menu(run.team); return;
+    $('#again').onclick = () => start(run.team); $('#other').onclick = () => menu(run.team); $('#swap').onclick = home; return;
   }
   show(`<div class="paper"><span class="chef">${chefImg(run.team, win ? 1 : 2)}</span><p>${DAYS[run.day].name} 결과</p><h1>${win ? '생존!' : '탈락 위기'}</h1>${win ? '' : '<p>아직 끝나지 않았어요. 총매출로 뒤집을 수 있어요.</p>'}${lines}
     <h2>다음 라운드 준비</h2><p>가진 돈 <b>${won(run.purse + s.sales)}</b></p>
     <div class="ups">${Object.entries(UPGRADES).filter(([k]) => !run.ups.includes(k)).map(([k, u]) => `<button data-u="${k}" ${run.purse + s.sales < u.cost ? 'disabled' : ''}><strong>${u.name}</strong><span>${u.note}</span><em>${won(u.cost)}</em></button>`).join('')}</div>
-    <button class="go" id="next">안 사고 다음 라운드로</button><button class="sub" id="retry">이 라운드 다시</button></div>`, 'page');
+    <button class="go" id="next">안 사고 다음 라운드로</button><div class="duo"><button class="sub" id="retry">이 라운드 다시</button><button class="sub" id="quitrun">그만하고 새로 고르기</button></div></div>`, 'page');
   let buy = null;
   $$('[data-u]').forEach(b => { b.setAttribute('aria-pressed', false); b.onclick = () => { buy = buy === b.dataset.u ? null : b.dataset.u; tone(buy ? 1000 : 500); $$('[data-u]').forEach(x => x.setAttribute('aria-pressed', x.dataset.u === buy)); $('#next').textContent = buy ? '사고 다음 라운드로' : '안 사고 다음 라운드로'; }; });
   $('#next').onclick = () => { keep(); if (buy) { run.ups.push(buy); run.purse -= UPGRADES[buy].cost; } run.day++; brief(); };
-  $('#retry').onclick = brief;
+  $('#retry').onclick = brief; $('#quitrun').onclick = () => menu(run.team);
 }
 // 확인용: 주소 끝에 ?practice=1 을 붙이면 열 때마다 연습부터 나옵니다.
 if (/[?&]practice=1/.test(location.search)) set('apron-lesson', '');

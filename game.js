@@ -223,4 +223,6 @@ function close(s) {
   $('#next').onclick = () => { keep(); if (buy) { run.ups.push(buy); run.purse -= UPGRADES[buy].cost; } run.day++; brief(); };
   $('#retry').onclick = brief;
 }
+// 확인용: 주소 끝에 ?practice=1 을 붙이면 열 때마다 연습부터 나옵니다.
+if (/[?&]practice=1/.test(location.search)) set('apron-lesson', '');
 home();

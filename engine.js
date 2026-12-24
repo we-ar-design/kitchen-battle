@@ -123,7 +123,7 @@ class Shift {
   }
   tick(dt) {
     if (this.over) return;
-    this.t += dt; this.fog = Math.max(0, this.fog - dt); this.shield -= dt;
+    dt = Math.max(0, dt); this.t += dt; this.fog = Math.max(0, this.fog - dt); this.shield -= dt;
     if (this.hits.length && this.shield <= 0 && this.t < this.day.sec) this.strike(this.hits.shift());
     if (this.rude && this.t < this.day.sec) this.barge();
     const p = Math.min(1, this.t / this.day.sec);

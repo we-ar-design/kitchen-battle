@@ -89,7 +89,7 @@ function lessonDone() {
 
 /* 영업 전 안내 */
 // 받침에 맞춰 조사를 고릅니다.
-const josa = (w, a, b) => w + ((w.charCodeAt(w.length - 1) - 44032) % 28 ? a : b);
+const josa = (w, a, b) => { const c = w.slice(-1), n = c.charCodeAt(0) - 44032; return w + ((n >= 0 && n < 11172 ? n % 28 : /[013678]/.test(c)) ? a : b); };
 const news = () => {
   const c = BASES[THEMES[run.theme].bases[2]];
   return [
@@ -113,9 +113,9 @@ function brief() {
 /* 영업 */
 function open(mode) {
   run.seed = run.live ? run.live.seed || 1 : run.duel ? run.duel.seed : 1 + Math.floor(Math.random() * 999999);
-  const learn = mode === 'practice', s = new Shift(run.team, learn ? mode : run.day, learn ? [] : run.ups, run), foe = foeOf(), full = s.day.stars[2] || s.day.stars[0] * 1.25, live = s.live && run.live;
+  const learn = mode === 'practice', s = new Shift(run.team, learn ? mode : run.day, learn ? [] : run.ups, run), foe = run.live ? run.live.top.team : foeOf(), full = s.day.stars[2] || s.day.stars[0] * 1.25, live = s.live && run.live;
   const side = (t, id, me) => `<div class="side ${t}"><span class="face">${chefImg(t)}</span><div><span>${me ? '내 매출' : run.live ? run.live.name + '의 매출' : run.duel ? run.duel.name + '의 기록' : '넘을 기록'}</span><b id="${id}">0원</b></div></div>`;
-  show(`<div class="hud">${side(run.team, 'mine', 1)}<div class="time" id="time" aria-label="남은 시간"></div>${side(foe, 'his')}<div class="gauge" id="gauge"><i></i>${s.day.stars.slice(0, 2).map(x => `<u style="left:${x / full * 100}%"></u>`).join('')}<b id="left"></b>${live ? '<em id="charge"></em>' : ''}</div></div>
+  show(`<div class="hud">${side(run.team, 'mine', 1)}<div class="time" id="time" aria-label="남은 시간"></div>${side(foe, 'his')}${live && live.many ? '<ol class="ranks" id="ranks"></ol>' : ''}<div class="gauge" id="gauge"><i></i>${s.day.stars.slice(0, 2).map(x => `<u style="left:${x / full * 100}%"></u>`).join('')}<b id="left"></b>${live ? '<em id="charge"></em>' : ''}</div></div>
     <div class="hall"><div class="back">${backdrop(run.theme)}</div><button id="pause">멈춤</button><div class="guests">${[0, 1, 2].map(i => `<button class="guest" data-g="${i}"></button>`).join('')}</div></div>
     <p class="tip" id="tip" role="status"></p>
     <div class="kitchen">
@@ -151,8 +151,8 @@ function open(mode) {
       const ge = $(`[data-g="${e.i}"]`), me = $(`[data-m="${e.i}"]`);
       if (e.type === 'sold') { float(ge, (e.vip ? '합격! ' : '') + '+' + e.pay.toLocaleString('ko-KR'), 'gain'); if ((e.vip || e.fresh || e.combo > 1) && !(msgT > 1.7)) { msg = `${e.vip ? JUDGES[e.vip] + '도 인정! ' : e.fresh ? '갓 만든 음식! ' : ''}${e.combo > 1 ? e.combo + '연속 성공' : ''}`; msgT = 1.6; } }
       if (live && e.type === 'sold') {
-        Live.send({ t: 'sales', v: s.sales }); const k = attackAt(e.combo);
-        if (k) { Live.send({ t: 'hit', k }); s.sent++; SFX.goal(); msg = `방해 성공! ${ATTACKS[k].name}`; msgT = 2.2; bump($('#gauge'), 'pop'); }
+        Live.sales(s.sales); const k = attackAt(e.combo), to = k && Live.attack(k);
+        if (to) { s.sent++; SFX.goal(); msg = live.many ? `${to.name}에게 ${ATTACKS[k].name}!` : `방해 성공! ${ATTACKS[k].name}`; msgT = 2.2; bump($('#gauge'), 'pop'); }
       }
       if (e.type === 'hit') { msg = `방해! ${ATTACKS[e.k].got}`; msgT = 2.6; bump($('.kitchen'), 'shake'); }
       if (e.type === 'star') { SFX.goal(); msg = run.duel ? `${run.duel.name}의 기록을 넘었어요!` : e.n === 1 ? '기록을 넘었어요! 남은 시간에 별을 더 모으세요' : `별 ${e.n}개 달성!`; msgT = 2.6; bump($('#gauge'), 'pop'); }
@@ -176,10 +176,13 @@ function open(mode) {
   }
   function paint() {
     $('#mine').textContent = won(s.sales); $('#his').textContent = won(live ? live.sales : s.day.rival);
-    if (live) once('race', [s.sales, live.sales, s.combo, live.left].join(), () => {
+    if (live) once('race', [s.sales, s.combo, ...live.foes.map(p => p.sales + '/' + p.left)].join(), () => {
       const gap = s.sales - live.sales; let n = s.combo + 1; while (!attackAt(n)) n++;
       $('#gauge i').style.transform = `scaleX(${(s.sales + 4000) / (s.sales + live.sales + 8000)})`; $('#gauge').classList.toggle('hit', gap > 0);
-      $('#left').textContent = live.left ? `${josa(live.name, '이', '가')} 나갔어요` : gap ? `${won(Math.abs(gap))} ${gap > 0 ? '앞서요' : '뒤져요'}` : '동점이에요';
+      $('#left').textContent = live.left ? (live.many ? '모두 나갔어요' : `${josa(live.name, '이', '가')} 나갔어요`) : gap ? `${won(Math.abs(gap))} ${gap > 0 ? '앞서요' : '뒤져요'}` : '동점이에요';
+      if (live.many) $('#ranks').innerHTML = rankRow(live);
+      // 셋 이상이면 가장 앞선 상대의 얼굴과 이름을 보여줍니다.
+      once('rival', live.top.id, () => { const el = $('.side~.side'), p = live.top; el.className = 'side ' + p.team; $('.face', el).innerHTML = chefImg(p.team); $(':scope > div span', el).textContent = p.name + '의 매출'; });
       $('#charge').textContent = `${n - s.combo}번 더 성공하면 ${ATTACKS[attackAt(n)].name}`;
     });
     else if (!learn) once('sales', s.sales, v => {
